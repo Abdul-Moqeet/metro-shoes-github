@@ -1,0 +1,49 @@
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json(405, { error: "POST required" });
+  const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
+  if (!stripeKey) return json(503, { error: "Stripe test mode is not configured in Supabase yet." });
+  try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const userResponse = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: req.headers.get("authorization") ?? "" },
+    });
+    if (!userResponse.ok) return json(401, { error: "Sign in to cancel this order." });
+    const user = await userResponse.json();
+    const { sessionId } = await req.json();
+    if (typeof sessionId !== "string" || !sessionId.startsWith("cs_test_")) return json(400, { error: "Invalid checkout session." });
+    const response = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
+      headers: { Authorization: `Bearer ${stripeKey}` },
+    });
+    const session = await response.json();
+    if (!response.ok || session.payment_status === "paid" || !session.metadata?.order_id || session.metadata?.user_id !== user.id) {
+      return json(409, { error: "This checkout cannot be cancelled." });
+    }
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" };
+    const updated = await fetch(`${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(session.metadata.order_id)}&stripe_session_id=eq.${encodeURIComponent(sessionId)}&payment_status=eq.pending`, {
+      method: "PATCH", headers: { ...headers, Prefer: "return=representation" },
+      body: JSON.stringify({ payment_status: "cancelled", status: "Cancelled" }),
+    });
+    if (!updated.ok) throw new Error("Could not cancel the unpaid order.");
+    const rows = await updated.json();
+    if (rows.length) {
+      const released = await fetch(`${supabaseUrl}/rest/v1/rpc/release_stock`, {
+        method: "POST", headers, body: JSON.stringify({ p_items: rows[0].items }),
+      });
+      if (!released.ok) throw new Error("Could not release reserved stock.");
+    }
+    return json(200, { cancelled: true });
+  } catch (error) {
+    console.error("cancel-payment failed", error);
+    return json(500, { error: "Could not cancel checkout." });
+  }
+});

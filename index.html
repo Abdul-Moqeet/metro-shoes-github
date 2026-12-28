@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#fbf7f2">
+  <title>Metro Shoes | Made for the way you move</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="#top" aria-label="Metro Shoes home">METRO <span>SHOES</span></a>
+    <nav aria-label="Main navigation">
+      <button class="nav active" data-view="shop">Shop</button>
+      <button class="nav" data-view="cart">Bag <b id="bag-count">0</b></button>
+      <button class="nav" data-view="orders">My orders</button>
+      <button class="nav" data-view="staff">Staff desk</button>
+    </nav>
+    <div class="currency"><label for="region">Deliver to</label><select id="region"><option value="PK">Pakistan · PKR</option><option value="UK">United Kingdom · GBP</option></select><button class="nav" id="auth-button" type="button">Sign in</button></div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">THE NEW SEASON EDIT</p>
+        <h1>Step into<br><em>your kind</em> of style.</h1>
+        <p>Considered shoes, bags and finishing touches for every plan on your calendar.</p>
+        <button class="primary" onclick="document.querySelector('#catalogue').scrollIntoView({behavior:'smooth'})">Explore the collection <span aria-hidden="true">↗</span></button>
+        <div class="hero-note"><span class="sparkle">✳</span> New favourites, made to be worn on repeat</div>
+      </div>
+      <div class="hero-art"><img src="assets/products/sh101.jpg" alt="Black leather block heels from the Metro Shoes collection"><div class="hero-stamp">FIND<br>YOUR<br>FAVOURITE</div><span class="hero-caption">THE MILA BLOCK HEEL · 01/08</span></div>
+      <div class="hero-orb orb-one"></div><div class="hero-orb orb-two"></div>
+    </section>
+    <section id="shop-view" class="view">
+      <div class="section-head">
+        <div><p class="eyebrow">CURATED FOR YOU</p><h2>The collection</h2><p class="section-sub">A little colour. A lot of character.</p></div>
+        <div class="filters"><input id="search" aria-label="Search products" placeholder="Search the collection"><select id="category" aria-label="Filter by category"><option value="all">All categories</option><option>Shoes</option><option>Handbags</option><option>Accessories</option></select><select id="colour" aria-label="Filter by colour"><option value="all">All colours</option><option>Black</option><option>Tan</option><option>Ivory</option><option>Rose</option></select><label class="check"><input id="stock-only" type="checkbox"> In stock</label></div>
+      </div>
+      <div id="catalogue" class="grid"></div>
+    </section>
+    <section id="cart-view" class="view hidden"><div class="section-head"><div><p class="eyebrow">YOUR SELECTION</p><h2>Shopping bag</h2></div></div><div id="cart-content"></div></section>
+    <section id="orders-view" class="view hidden"><div class="section-head"><div><p class="eyebrow">ACCOUNT</p><h2>Order history</h2></div></div><div id="order-list"></div></section>
+    <section id="staff-view" class="view hidden"><div class="section-head"><div><p class="eyebrow">METRO SHOES OPERATIONS</p><h2>Staff desk</h2></div><div class="pill">Store preview</div></div><div class="metrics" id="metrics"></div><div id="staff-orders"></div><h3>Stock movement history</h3><div id="stock-log"></div></section>
+  </main>
+  <footer><div class="brand">METRO <span>SHOES</span></div><p>Made for the way you move.</p><small>Storefront prototype · Stripe test mode</small></footer>
+  <dialog id="checkout"><form method="dialog"><button class="close" aria-label="Close">×</button><p class="eyebrow">CHECKOUT</p><h2>Let’s get it to you.</h2><p class="muted">Sign in to save your order. Card payments use Stripe test mode.</p><label>Full name<input id="customer-name" required value="Ayesha Khan"></label><label>Email<input id="customer-email" type="email" required value="ayesha@example.com"></label><label>Mobile<input id="customer-mobile" required value="+923001234567"></label><label>Payment<select id="payment"><option>Card (Stripe test mode)</option><option>Cash on delivery</option><option>Bank transfer</option></select></label><label>Promo code<input id="promo" placeholder="Try METRO10"></label><div id="checkout-summary"></div><button class="primary checkout-submit" type="button" id="place-order">Continue to payment</button></form></dialog>
+  <dialog id="auth-dialog"><form method="dialog"><button class="close" aria-label="Close">×</button><p class="eyebrow">YOUR METRO ACCOUNT</p><h2 id="auth-title">Sign in</h2><p class="muted" id="auth-message">Sign in to keep your orders connected to you.</p><label>Email<input id="auth-email" type="email" autocomplete="email" required></label><label>Password<input id="auth-password" type="password" autocomplete="current-password" minlength="8" required></label><div class="stage-buttons"><button class="primary" type="button" id="sign-in">Sign in</button><button type="button" id="sign-up">Create account</button><button type="button" id="sign-out" class="hidden">Sign out</button></div></form></dialog>
+  <script src="supabase-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

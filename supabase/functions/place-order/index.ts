@@ -183,6 +183,11 @@ Deno.serve(async (req) => {
       await fetch(`${supabaseUrl}/rest/v1/rpc/release_stock`, { method: "POST", headers, body: JSON.stringify({ p_items: cleanLines }) });
       throw new Error("The order could not be saved. Please try again.");
     }
+    const initialHistory = await fetch(`${supabaseUrl}/rest/v1/order_status_history`, {
+      method: "POST", headers: { ...headers, Prefer: "return=minimal" },
+      body: JSON.stringify({ order_id: id, old_status: null, new_status: order.status, changed_by: user?.id ?? null }),
+    });
+    if (!initialHistory.ok) console.error(`Order ${id}: initial status history could not be recorded.`, await initialHistory.text());
     const emailInfo = {
       orderId: id, customerName: name, customerEmail: email, customerMobile: mobile,
       addressLine1, addressLine2: addressLine2 || null, city, postalCode: postalCode.toUpperCase(), region,

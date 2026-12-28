@@ -17,11 +17,13 @@ Deno.serve(async (req) => {
 
   try {
     const userToken = req.headers.get("authorization") ?? "";
-    const identity = await fetch(`${supabaseUrl}/auth/v1/user`, {
-      headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: userToken },
-    });
-    if (!identity.ok) return json(401, { error: "Sign in before placing an order." });
-    const user = await identity.json();
+    let user: { id?: string; email?: string } | null = null;
+    if (userToken) {
+      const identity = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: userToken },
+      });
+      if (identity.ok) user = await identity.json();
+    }
     const input = await req.json();
     const customer = input.customer ?? {};
     const region = input.region === "UK" ? "UK" : input.region === "PK" ? "PK" : null;
@@ -33,7 +35,7 @@ Deno.serve(async (req) => {
     if (!region || !method || !name || !/^\S+@\S+\.\S+$/.test(email) || !Array.isArray(lines) || lines.length < 1 || lines.length > 20) {
       return json(400, { error: "Check the delivery details and bag." });
     }
-    if (String(user.email ?? "").toLowerCase() !== email) return json(403, { error: "Use the email address on your Metro Shoes account." });
+    if (user?.email && String(user.email).toLowerCase() !== email) return json(403, { error: "Use the email address on your Metro Shoes account." });
     if (method === "cod" && region !== "PK") return json(400, { error: "Cash on delivery is available in Pakistan only." });
     if (region === "PK" && !/^\+923\d{9}$/.test(mobile)) return json(400, { error: "Enter a valid Pakistan mobile number." });
     if (region === "UK" && !/^\+447\d{9}$/.test(mobile)) return json(400, { error: "Enter a valid UK mobile number." });
@@ -85,7 +87,7 @@ Deno.serve(async (req) => {
     const codFee = method === "cod" ? 100 : 0;
     const total = Math.round((goods + delivery + codFee) * 100) / 100;
     if (method === "cod" && total > 50000) return json(400, { error: "Cash on delivery is available up to Rs 50,000." });
-    const stripeKey = method === "stripe" ? Deno.env.get("STRIPE_SECRET_KEY") : null;
+    const stripeKey = method === "stripe" ? (Deno.env.get("stripe_key") ?? Deno.env.get("STRIPE_SECRET_KEY")) : null;
     if (method === "stripe" && !stripeKey) return json(503, { error: "Stripe test mode is not configured in Supabase yet." });
 
     const reserved = await fetch(`${supabaseUrl}/rest/v1/rpc/reserve_stock`, {
@@ -102,7 +104,7 @@ Deno.serve(async (req) => {
       form.set("mode", "payment");
       form.set("client_reference_id", id);
       form.set("metadata[order_id]", id);
-      form.set("metadata[user_id]", user.id);
+      if (user?.id) form.set("metadata[user_id]", user.id);
       form.set("line_items[0][price_data][currency]", region === "PK" ? "pkr" : "gbp");
       form.set("line_items[0][price_data][product_data][name]", `Metro Shoes order ${id}`);
       form.set("line_items[0][price_data][unit_amount]", String(Math.round(total * 100)));
@@ -122,7 +124,7 @@ Deno.serve(async (req) => {
     }
 
     const order = {
-      id, user_id: user.id, customer_name: name, customer_email: email, customer_mobile: mobile, region,
+      id, user_id: user?.id ?? null, customer_name: name, customer_email: email, customer_mobile: mobile, region,
       payment_method: method, payment_status: method === "cod" ? "cash_due" : "pending",
       status: "Awaiting confirmation", items: priced, total_minor: Math.round(total * 100),
       currency: region === "PK" ? "pkr" : "gbp", promo_code: promoCode || null, stripe_session_id: sessionId,

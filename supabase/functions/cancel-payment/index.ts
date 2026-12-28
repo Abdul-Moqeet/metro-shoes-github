@@ -9,23 +9,25 @@ const json = (status: number, body: unknown) =>
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "POST required" });
-  const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
+  const stripeKey = Deno.env.get("stripe_key") ?? Deno.env.get("STRIPE_SECRET_KEY");
   if (!stripeKey) return json(503, { error: "Stripe test mode is not configured in Supabase yet." });
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const userResponse = await fetch(`${supabaseUrl}/auth/v1/user`, {
-      headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: req.headers.get("authorization") ?? "" },
-    });
-    if (!userResponse.ok) return json(401, { error: "Sign in to cancel this order." });
-    const user = await userResponse.json();
     const { sessionId } = await req.json();
-    if (typeof sessionId !== "string" || !sessionId.startsWith("cs_test_")) return json(400, { error: "Invalid checkout session." });
+    if (typeof sessionId !== "string" || !sessionId.startsWith("cs_")) return json(400, { error: "Invalid checkout session." });
     const response = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
       headers: { Authorization: `Bearer ${stripeKey}` },
     });
     const session = await response.json();
-    if (!response.ok || session.payment_status === "paid" || !session.metadata?.order_id || session.metadata?.user_id !== user.id) {
+    if (!response.ok || session.payment_status === "paid" || !session.metadata?.order_id) {
       return json(409, { error: "This checkout cannot be cancelled." });
+    }
+    if (session.status === "open") {
+      const expired = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`, {
+        method: "POST", headers: { Authorization: `Bearer ${stripeKey}` },
+      });
+      const expiredSession = await expired.json();
+      if (!expired.ok) return json(409, { error: expiredSession.error?.message ?? "This checkout could not be cancelled." });
     }
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" };

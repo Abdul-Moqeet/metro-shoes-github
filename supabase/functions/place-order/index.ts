@@ -1,3 +1,5 @@
+import { sendOrderEmail } from "../_shared/order-email.ts";
+
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -140,6 +142,14 @@ Deno.serve(async (req) => {
       await fetch(`${supabaseUrl}/rest/v1/rpc/release_stock`, { method: "POST", headers, body: JSON.stringify({ p_items: cleanLines }) });
       throw new Error("The order could not be saved. Please try again.");
     }
+    const emailInfo = {
+      orderId: id, customerName: name, customerEmail: email, customerMobile: mobile,
+      addressLine1, addressLine2: addressLine2 || null, city, postalCode: postalCode.toUpperCase(), region,
+      paymentMethod: method === "cod" ? "Cash on delivery" : "Card (Stripe)",
+      paymentStatus: method === "cod" ? "cash due at delivery" : "awaiting payment",
+      totalMinor: order.total_minor, currency: order.currency, items: priced,
+    };
+    await Promise.all([sendOrderEmail(emailInfo, "customer"), sendOrderEmail(emailInfo, "staff")]);
     return json(200, { orderId: id, checkoutUrl, total, currency: order.currency, status: order.status });
   } catch (error) {
     console.error("place-order failed", error);

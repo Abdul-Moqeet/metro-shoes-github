@@ -32,7 +32,11 @@ Deno.serve(async (req) => {
     const name = String(customer.name ?? "").trim().slice(0, 100);
     const email = String(customer.email ?? "").trim().toLowerCase().slice(0, 180);
     const mobile = String(customer.mobile ?? "").trim().slice(0, 30);
-    if (!region || !method || !name || !/^\S+@\S+\.\S+$/.test(email) || !Array.isArray(lines) || lines.length < 1 || lines.length > 20) {
+    const addressLine1 = String(customer.addressLine1 ?? "").trim().slice(0, 180);
+    const addressLine2 = String(customer.addressLine2 ?? "").trim().slice(0, 120);
+    const city = String(customer.city ?? "").trim().slice(0, 100);
+    const postalCode = String(customer.postalCode ?? "").trim().slice(0, 20);
+    if (!region || !method || !name || !/^\S+@\S+\.\S+$/.test(email) || addressLine1.length < 4 || !city || !/^[A-Za-z0-9][A-Za-z0-9 -]{1,18}[A-Za-z0-9]$/i.test(postalCode) || !Array.isArray(lines) || lines.length < 1 || lines.length > 20) {
       return json(400, { error: "Check the delivery details and bag." });
     }
     if (user?.email && String(user.email).toLowerCase() !== email) return json(403, { error: "Use the email address on your Metro Shoes account." });
@@ -124,7 +128,7 @@ Deno.serve(async (req) => {
     }
 
     const order = {
-      id, user_id: user?.id ?? null, customer_name: name, customer_email: email, customer_mobile: mobile, region,
+      id, user_id: user?.id ?? null, customer_name: name, customer_email: email, customer_mobile: mobile, address_line1: addressLine1, address_line2: addressLine2 || null, city, postal_code: postalCode.toUpperCase(), region,
       payment_method: method, payment_status: method === "cod" ? "cash_due" : "pending",
       status: "Awaiting confirmation", items: priced, total_minor: Math.round(total * 100),
       currency: region === "PK" ? "pkr" : "gbp", promo_code: promoCode || null, stripe_session_id: sessionId,

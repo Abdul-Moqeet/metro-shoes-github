@@ -1,5 +1,3 @@
-import { sendOrderEmail } from "../_shared/order-email.ts";
-
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -8,6 +6,49 @@ const cors = {
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+function escapeEmailHtml(value: unknown): string {
+  const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return String(value ?? "").replace(/[&<>"']/g, (character) => entities[character]);
+}
+
+async function sendOrderEmail(order: {
+  orderId: string; customerName: string; customerEmail: string; customerMobile: string;
+  addressLine1: string; addressLine2: string | null; city: string; postalCode: string;
+  region: string; paymentMethod: string; paymentStatus: string; totalMinor: number;
+  currency: string; items: Array<{ name: string; size: string; qty: number }>;
+}, audience: "customer" | "staff"): Promise<void> {
+  const apiKey = Deno.env.get("RESEND_API_KEY");
+  const from = Deno.env.get("ORDER_EMAIL_FROM");
+  const to = audience === "customer" ? order.customerEmail : Deno.env.get("STAFF_ORDER_EMAIL");
+  if (!apiKey || !from || !to) {
+    console.warn(`Order ${order.orderId}: ${audience} email skipped; configure RESEND_API_KEY, ORDER_EMAIL_FROM, and STAFF_ORDER_EMAIL for staff notices.`);
+    return;
+  }
+  const isStaff = audience === "staff";
+  const amount = Number(order.totalMinor) / 100;
+  const total = order.currency.toLowerCase() === "pkr"
+    ? `Rs ${amount.toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : `£${amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const address = [order.addressLine1, order.addressLine2, order.city, order.postalCode, order.region === "PK" ? "Pakistan" : "United Kingdom"].filter(Boolean).join(", ");
+  const itemsText = order.items.map((item) => `${item.name} (${item.size}) × ${item.qty}`).join("\n");
+  const itemRows = order.items.map((item) => `<li>${escapeEmailHtml(item.name)} (${escapeEmailHtml(item.size)}) × ${Number(item.qty)}</li>`).join("");
+  const subject = isStaff ? `New Metro Shoes order ${order.orderId}` : `We received your Metro Shoes order ${order.orderId}`;
+  const text = isStaff
+    ? `A new Metro Shoes order needs customer confirmation.\nOrder: ${order.orderId}\nCustomer: ${order.customerName}\nEmail: ${order.customerEmail}\nMobile: ${order.customerMobile}\nDelivery: ${address}\nPayment: ${order.paymentMethod} (${order.paymentStatus})\nTotal: ${total}\nItems:\n${itemsText}`
+    : `Hi ${order.customerName},\n\nWe have received your order and it is awaiting confirmation. Our team will contact you before processing.\n\nOrder: ${order.orderId}\nPayment: ${order.paymentMethod} (${order.paymentStatus})\nTotal: ${total}\nDelivery address: ${address}\nItems:\n${itemsText}\n\nThank you,\nMetro Shoes`;
+  const html = `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#272522"><h1 style="color:#604775">${isStaff ? "New order received" : "Thanks for your order"}</h1><p>${isStaff ? "A new Metro Shoes order needs customer confirmation." : `Hi ${escapeEmailHtml(order.customerName)}, we have received your order. It is awaiting confirmation. Our team will contact you before processing.`}</p><p><strong>Order:</strong> ${escapeEmailHtml(order.orderId)}<br><strong>Payment:</strong> ${escapeEmailHtml(order.paymentMethod)} (${escapeEmailHtml(order.paymentStatus)})<br><strong>Total:</strong> ${escapeEmailHtml(total)}<br><strong>Delivery:</strong> ${escapeEmailHtml(address)}</p>${isStaff ? `<p><strong>Customer:</strong> ${escapeEmailHtml(order.customerName)}<br><strong>Email:</strong> ${escapeEmailHtml(order.customerEmail)}<br><strong>Mobile:</strong> ${escapeEmailHtml(order.customerMobile)}</p>` : ""}<h2>Items</h2><ul>${itemRows}</ul><p>Metro Shoes</p></div>`;
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": `${order.orderId}:${audience}:received` },
+      body: JSON.stringify({ from, to, subject, html, text }),
+    });
+    if (!response.ok) console.error(`Order ${order.orderId}: ${audience} email failed`, await response.text());
+  } catch (error) {
+    console.error(`Order ${order.orderId}: ${audience} email request failed`, error);
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });

@@ -6,6 +6,31 @@ const cors = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
+async function emailPaymentConfirmed(order: Record<string, unknown>): Promise<void> {
+  const apiKey = Deno.env.get("resend_API") ?? Deno.env.get("RESEND_API_KEY");
+  const from = Deno.env.get("ORDER_EMAIL_FROM");
+  const to = String(order.customer_email ?? "");
+  if (!apiKey || !from || !to) {
+    console.warn(`Order ${String(order.id)}: payment email skipped; configure Resend secrets.`);
+    return;
+  }
+  const amount = Number(order.total_minor) / 100;
+  const total = String(order.currency).toLowerCase() === "pkr"
+    ? `Rs ${amount.toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : `£${amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const text = `Hi ${String(order.customer_name)},\n\nYour card payment for Metro Shoes order ${String(order.id)} has been received. The order is awaiting confirmation, and our team will contact you before processing.\n\nTotal: ${total}\n\nMetro Shoes`;
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": `${String(order.id)}:payment-confirmed` },
+      body: JSON.stringify({ from, to, subject: `Payment received for order ${String(order.id)}`, text }),
+    });
+    if (!response.ok) console.error(`Order ${String(order.id)}: payment email failed`, await response.text());
+  } catch (error) {
+    console.error(`Order ${String(order.id)}: payment email request failed`, error);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "POST required" });
@@ -32,6 +57,7 @@ Deno.serve(async (req) => {
     if (!updated.ok) throw new Error("Order status update failed.");
     const rows = await updated.json();
     if (!rows.length) return json(404, { error: "Order not found." });
+    await emailPaymentConfirmed(rows[0]);
     return json(200, { orderId, paymentStatus: "paid" });
   } catch (error) {
     console.error("confirm-payment failed", error);

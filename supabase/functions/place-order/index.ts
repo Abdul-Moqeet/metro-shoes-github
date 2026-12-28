@@ -18,7 +18,7 @@ async function sendOrderEmail(order: {
   region: string; paymentMethod: string; paymentStatus: string; totalMinor: number;
   currency: string; items: Array<{ name: string; size: string; qty: number }>;
 }, audience: "customer" | "staff"): Promise<void> {
-  const apiKey = Deno.env.get("RESEND_API_KEY");
+  const apiKey = Deno.env.get("resend_API") ?? Deno.env.get("RESEND_API_KEY");
   const from = Deno.env.get("ORDER_EMAIL_FROM");
   const to = audience === "customer" ? order.customerEmail : Deno.env.get("STAFF_ORDER_EMAIL");
   if (!apiKey || !from || !to) {

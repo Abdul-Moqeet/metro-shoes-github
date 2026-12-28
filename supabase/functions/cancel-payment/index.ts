@@ -6,6 +6,27 @@ const cors = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
+async function emailOrderCancelled(order: Record<string, unknown>): Promise<void> {
+  const apiKey = Deno.env.get("resend_API") ?? Deno.env.get("RESEND_API_KEY");
+  const from = Deno.env.get("ORDER_EMAIL_FROM");
+  const to = String(order.customer_email ?? "");
+  if (!apiKey || !from || !to) {
+    console.warn(`Order ${String(order.id)}: cancellation email skipped; configure Resend secrets.`);
+    return;
+  }
+  const text = `Hi ${String(order.customer_name)},\n\nYour unpaid Metro Shoes checkout for order ${String(order.id)} was cancelled. Any reserved items have been released. You can place another order whenever you are ready.\n\nMetro Shoes`;
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": `${String(order.id)}:cancelled` },
+      body: JSON.stringify({ from, to, subject: `Order ${String(order.id)} was cancelled`, text }),
+    });
+    if (!response.ok) console.error(`Order ${String(order.id)}: cancellation email failed`, await response.text());
+  } catch (error) {
+    console.error(`Order ${String(order.id)}: cancellation email request failed`, error);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "POST required" });
@@ -42,6 +63,7 @@ Deno.serve(async (req) => {
         method: "POST", headers, body: JSON.stringify({ p_items: rows[0].items }),
       });
       if (!released.ok) throw new Error("Could not release reserved stock.");
+      await emailOrderCancelled(rows[0]);
     }
     return json(200, { cancelled: true });
   } catch (error) {
